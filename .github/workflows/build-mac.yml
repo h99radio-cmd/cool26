@@ -1,0 +1,49 @@
+# cool26 macOS 雲端打包（GitHub Actions，免費）
+# 放法：把這個檔案放到 GitHub repo 的 .github/workflows/build-mac.yml
+# repo 根目錄同時放 cool26.py 與 cool26-mac.spec
+# 觸發：push 到 main，或在 Actions 頁面手動按 Run workflow
+# 產出：在該次 workflow 的 Artifacts 下載
+#   cool26-mac-arm64.dmg（Apple Silicon M1/M2/M3/M4）
+#   cool26-mac-intel.dmg（Intel 晶片）
+name: build-mac
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  build:
+    strategy:
+      matrix:
+        include:
+          - runner: macos-14   # Apple Silicon (arm64)
+            arch: arm64
+          - runner: macos-13   # Intel (x86_64)
+            arch: intel
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install pyinstaller numpy sounddevice miniaudio lameenc tkinterdnd2
+
+      - name: Build .app with PyInstaller
+        run: pyinstaller --noconfirm cool26-mac.spec
+
+      - name: Create .dmg
+        run: |
+          hdiutil create -volname "cool26" -srcfolder dist/cool26.app \
+            -ov -format UDZO "cool26-mac-${{ matrix.arch }}.dmg"
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: cool26-mac-${{ matrix.arch }}
+          path: cool26-mac-${{ matrix.arch }}.dmg
